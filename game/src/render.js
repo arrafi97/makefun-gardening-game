@@ -21,7 +21,7 @@ export const LAYOUT = {
   calendar: { x: 330, y: 6, w: 620, h: 52 },
   leftPanel: { x: 8, y: 72, w: 184, h: 336 },
   gardener: { x: 100, y: 150 },
-  toolRows: { x: 12, y: 246, w: 176, h: 28, gap: 4 },
+  toolRows: { x: 12, y: 254, w: 176, h: 26, gap: 3 },
   garden: { x: 196, y: 80, w: 884, h: 320 },
   bedY: [80, 190, 300],
   bedH: 100,
@@ -238,25 +238,37 @@ function drawCrop(ctx, crop, stage, cx, baseY, size, wilted, time) {
 }
 
 function drawPest(ctx, x, y, time) {
-  const wob = Math.sin(time / 200 + x) * 2;
+  // Bigger than v1 and badged: the pest must read at thumbnail size.
+  const wob = Math.sin(time / 200 + x) * 3;
   ctx.fillStyle = '#7ec850';
   ctx.beginPath();
-  ctx.ellipse(x + wob, y, 10, 6, 0, 0, Math.PI * 2);
-  ctx.ellipse(x + wob + 8, y - 2, 8, 5, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + wob, y, 15, 9, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + wob + 12, y - 3, 12, 8, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#2f6b1e';
   ctx.beginPath();
-  ctx.arc(x + wob + 14, y - 3, 2, 0, Math.PI * 2);
-  ctx.arc(x + wob + 12, y - 3, 2, 0, Math.PI * 2);
+  ctx.arc(x + wob + 22, y - 5, 3, 0, Math.PI * 2);
+  ctx.arc(x + wob + 19, y - 5, 3, 0, Math.PI * 2);
   ctx.fill();
+  // Red badge so the "!" never drowns in the leaves.
   ctx.fillStyle = '#d92626';
-  ctx.font = 'bold 15px "Trebuchet MS", sans-serif';
+  ctx.beginPath();
+  ctx.arc(x + 26, y - 22, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 16px "Trebuchet MS", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('!', x + 16, y - 12);
+  ctx.fillText('!', x + 26, y - 16);
 }
 
 // ---- the gardener ------------------------------------------------------------
-function drawGardener(ctx, x, y, time, watering) {
+// scale lets the title screen show her big (1.6) and the side panel a
+// little bigger than v1 (1.3); the body is drawn around (x, y) as before.
+function drawGardener(ctx, x, y, time, watering, scale = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.translate(-x, -y);
   const bob = Math.sin(time / 500) * 1.5;
   // Body: apron over a shirt, straw hat.
   ctx.fillStyle = '#7a5a3a';
@@ -318,6 +330,7 @@ function drawGardener(ctx, x, y, time, watering) {
   ctx.fillStyle = '#5a4632';
   ctx.fillRect(x - 12, y - 18, 9, 18);
   ctx.fillRect(x + 3, y - 18, 9, 18);
+  ctx.restore();
 }
 
 // ---- panels ------------------------------------------------------------------
@@ -446,16 +459,26 @@ function drawGarden(ctx, world, game, time) {
           ctx.strokeStyle = 'rgba(255, 210, 62, 0.9)';
           ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.arc(0, 0, 34, 0, Math.PI * 2);
+          ctx.arc(0, 0, 36, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }
-        drawCrop(ctx, crop, plot.stage, cx, baseY, 92, plot.wilted, time);
-        if (plot.pest) drawPest(ctx, cx + 18, baseY - 34, time);
-        if (plot.wilted) {
-          text(ctx, 'LAYU — siram!', cx, r.y + 16, 12, '#ffd9a0', 'center', 'bold');
-        } else if (plot.stage >= STAGE_READY) {
-          text(ctx, 'SIAP PANEN', cx, r.y + 16, 12, '#ffe9b0', 'center', 'bold');
+        drawCrop(ctx, crop, plot.stage, cx, baseY, 104, plot.wilted, time);
+        if (plot.pest) drawPest(ctx, cx + 22, baseY - 40, time);
+        // Status as a small pill in the plot's top-left corner, never over
+        // the crop: v1's centred label covered the plant and collided
+        // with the PANEN! floater.
+        const status = plot.wilted ? 'LAYU' : plot.stage >= STAGE_READY ? 'SIAP PANEN' : null;
+        if (status) {
+          ctx.font = 'bold 10px "Trebuchet MS", sans-serif';
+          const pw = ctx.measureText(status).width + 12;
+          ctx.fillStyle = plot.wilted ? 'rgba(120, 60, 10, 0.88)' : 'rgba(30, 60, 16, 0.88)';
+          rr(ctx, r.x + 4, r.y + 4, pw, 16, 8);
+          ctx.fill();
+          ctx.fillStyle = plot.wilted ? '#ffd9a0' : '#ffe9b0';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(status, r.x + 10, r.y + 15);
         }
       } else if (hovered && game.tool === 'benih' && game.selectedSeed) {
         const crop = cropById(game.selectedSeed);
@@ -489,8 +512,17 @@ function drawGarden(ctx, world, game, time) {
     }
   }
   for (const f of game.floaters) {
-    ctx.globalAlpha = Math.max(0, Math.min(1, f.life / (f.max * 0.6)));
-    text(ctx, f.label, f.x, f.y, f.size || 18, f.color || '#fff', 'center', 'bold');
+    // A dark pill behind every floater so it reads over busy beds: v1's
+    // bare "PANEN!" collided with a "SIAP PANEN" label.
+    const fAlpha = Math.max(0, Math.min(1, f.life / (f.max * 0.6)));
+    const fSize = f.size || 18;
+    ctx.globalAlpha = fAlpha;
+    ctx.font = `bold ${fSize}px "Trebuchet MS", sans-serif`;
+    const fw = ctx.measureText(f.label).width + 20;
+    ctx.fillStyle = 'rgba(20, 32, 20, 0.65)';
+    rr(ctx, f.x - fw / 2, f.y - fSize - 6, fw, fSize + 12, 10);
+    ctx.fill();
+    text(ctx, f.label, f.x, f.y, fSize, f.color || '#fff', 'center', 'bold');
     ctx.globalAlpha = 1;
   }
   // Rain streaks on rainy days.
@@ -513,10 +545,10 @@ function drawLeftPanel(ctx, world, game, time) {
   ctx.fillStyle = 'rgba(32, 56, 32, 0.85)';
   rr(ctx, p.x, p.y, p.w, p.h, 12);
   ctx.fill();
-  text(ctx, 'SENJA', LAYOUT.gardener.x, 96, 17, '#ffe9b0', 'center', 'bold');
-  text(ctx, 'tukang kebun', LAYOUT.gardener.x, 114, 12, '#b8d8a8', 'center');
-  drawGardener(ctx, LAYOUT.gardener.x, 218, time, game.wateringAnim > 0);
-  text(ctx, '💧 Gembor di tangan', LAYOUT.gardener.x, 240, 12, '#cfe3c2', 'center');
+  text(ctx, 'SENJA', LAYOUT.gardener.x, 92, 17, '#ffe9b0', 'center', 'bold');
+  text(ctx, 'tukang kebun', LAYOUT.gardener.x, 108, 12, '#b8d8a8', 'center');
+  drawGardener(ctx, LAYOUT.gardener.x, 222, time, game.wateringAnim > 0, 1.3);
+  text(ctx, '💧 Gembor di tangan', LAYOUT.gardener.x, 250, 12, '#cfe3c2', 'center');
   const t = LAYOUT.toolRows;
   TOOLS.forEach((tool, i) => {
     const ry = t.y + i * (t.h + t.gap);
@@ -590,7 +622,7 @@ function drawBottomBar(ctx, world, game) {
       ctx.stroke();
     }
     // Mini crop drawing
-    drawCrop(ctx, crop, 3, cx + s.w / 2, s.y + 62, 80, false, 0);
+    drawCrop(ctx, crop, 3, cx + s.w / 2, s.y + 62, 88, false, 0);
     text(ctx, crop.name, cx + s.w / 2, s.y + 84, 16, selected ? '#3a2c10' : '#fff', 'center', 'bold');
     text(ctx, `${crop.days} hari · jual ${crop.sell}🪙`, cx + s.w / 2, s.y + 103, 12, selected ? '#5a4a20' : '#b8d8a8', 'center');
     text(ctx, crop.season === seasonOfDay(world.day).id ? `★ bonus ${crop.season}` : `musim ${crop.season}`, cx + s.w / 2, s.y + 120, 12, crop.season === seasonOfDay(world.day).id ? '#ffb84d' : '#9db894', 'center');
@@ -700,23 +732,76 @@ export function drawPlay(ctx, world, game, time) {
 
 export function drawTitle(ctx, world, game, time) {
   drawSky(ctx, world, time);
+  // Sky life: v1 left the whole upper half an empty gradient. Clouds,
+  // birds and butterflies fill it without touching the title text.
+  ctx.fillStyle = 'rgba(255, 244, 214, 0.55)';
+  for (let i = 0; i < 3; i++) {
+    const cx = 140 + i * 480 + Math.sin(time / 6000 + i * 2) * 12;
+    const cy = 66 + (i % 2) * 36;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 64, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + 40, cy + 6, 44, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(60, 50, 30, 0.7)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i++) {
+    const bx = 420 + i * 130 + Math.sin(time / 3000 + i) * 10;
+    const by = 84 + (i % 2) * 26;
+    ctx.beginPath();
+    ctx.moveTo(bx - 9, by);
+    ctx.quadraticCurveTo(bx - 3, by - 7, bx, by);
+    ctx.quadraticCurveTo(bx + 3, by - 7, bx + 9, by);
+    ctx.stroke();
+  }
   // Garden backdrop
   ctx.fillStyle = '#6fae56';
   ctx.fillRect(0, 400, CANVAS_W, 320);
+  // Flower border along the top of the grass, clear of the best-score line.
+  for (let i = 0; i < 24; i++) {
+    const fx = 24 + i * 53;
+    if (fx > 460 && fx < 820) continue; // keep the "Skor terbaik" text clear
+    const fy = 402 + ((i * 37) % 10);
+    ctx.fillStyle = ['#ff8fb0', '#ffd23e', '#fff', '#c9a0ff'][i % 4];
+    ctx.beginPath();
+    ctx.arc(fx, fy, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#4e7a45';
+    ctx.fillRect(fx - 1, fy + 4, 2, 6);
+  }
+  // Bushes at both ends of the grass.
+  ctx.fillStyle = '#4e7a45';
+  for (const bx of [60, 1220]) {
+    ctx.beginPath();
+    ctx.arc(bx, 428, 34, 0, Math.PI * 2);
+    ctx.arc(bx + 30, 434, 24, 0, Math.PI * 2);
+    ctx.fill();
+  }
   for (let b = 0; b < 3; b++) {
     ctx.fillStyle = '#8a6a42';
-    rr(ctx, 196, 430 + b * 84, 884, 66, 10);
+    rr(ctx, 196, 428 + b * 86, 884, 74, 10);
     ctx.fill();
     for (let p = 0; p < 8; p++) {
-      const r = { x: 204 + p * 110, y: 436 + b * 84, w: 100, h: 54 };
+      const r = { x: 204 + p * 110, y: 434 + b * 86, w: 100, h: 62 };
       ctx.fillStyle = soilColor(60 + ((b * 8 + p) % 3) * 12);
       rr(ctx, r.x, r.y, r.w, r.h, 8);
       ctx.fill();
       const crop = CROPS[(b * 8 + p) % CROPS.length];
-      drawCrop(ctx, crop, 1 + ((b + p) % 4), r.x + 50, r.y + 48, 70, false, time + p * 40);
+      drawCrop(ctx, crop, 1 + ((b + p) % 4), r.x + 50, r.y + 56, 84, false, time + p * 40);
     }
   }
-  drawGardener(ctx, 100, 560, time, false);
+  drawGardener(ctx, 100, 560, time, false, 1.6);
+  // Butterflies around the gardener.
+  for (let i = 0; i < 2; i++) {
+    const bx = 170 + i * 60 + Math.sin(time / 900 + i * 2.4) * 14;
+    const by = 470 + i * 40 + Math.cos(time / 700 + i) * 10;
+    const flap = Math.sin(time / 120 + i * 3) * 0.5;
+    ctx.fillStyle = i === 0 ? '#ffb84d' : '#ff8fb0';
+    ctx.beginPath();
+    ctx.ellipse(bx - 6, by, 7, 4 + flap * 3, -0.5, 0, Math.PI * 2);
+    ctx.ellipse(bx + 6, by, 7, 4 + flap * 3, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = 'rgba(20, 40, 20, 0.45)';
   ctx.fillRect(0, 0, CANVAS_W, 400);
   text(ctx, 'KEBUN SENJA', CANVAS_W / 2, 130, 72, '#ffe9b0', 'center', 'bold');
@@ -774,6 +859,22 @@ export function drawSummary(ctx, world, game) {
 
 export function drawEnd(ctx, world, game) {
   drawSky(ctx, world, 0);
+  // The garden stays visible behind the card: v1 hid it under a flat dim.
+  ctx.fillStyle = '#6fae56';
+  ctx.fillRect(0, 400, CANVAS_W, 320);
+  for (let b = 0; b < 3; b++) {
+    ctx.fillStyle = '#8a6a42';
+    rr(ctx, 196, 428 + b * 86, 884, 74, 10);
+    ctx.fill();
+    for (let p = 0; p < 8; p++) {
+      const r = { x: 204 + p * 110, y: 434 + b * 86, w: 100, h: 62 };
+      ctx.fillStyle = soilColor(60 + ((b * 8 + p) % 3) * 12);
+      rr(ctx, r.x, r.y, r.w, r.h, 8);
+      ctx.fill();
+      const crop = CROPS[(b * 8 + p) % CROPS.length];
+      drawCrop(ctx, crop, 4, r.x + 50, r.y + 56, 84, false, p * 40);
+    }
+  }
   ctx.fillStyle = 'rgba(20, 40, 20, 0.5)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   const panel = { x: 330, y: 110, w: 620, h: 480 };
@@ -808,4 +909,12 @@ export function drawEnd(ctx, world, game) {
   rr(ctx, btn.x, btn.y, btn.w, btn.h, 12);
   ctx.fill();
   text(ctx, 'MAIN LAGI (R)', 640, btn.y + 32, 20, '#3a2c10', 'center', 'bold');
+  // Senja celebrates beside the card, confetti over the scene.
+  drawGardener(ctx, 130, 580, 0, false, 1.5);
+  for (let i = 0; i < 40; i++) {
+    const cx = (i * 173 + 41) % 1280;
+    const cy = (i * 97 + 13) % 560;
+    ctx.fillStyle = ['#ffd23e', '#ff8fb0', '#7ed957', '#7fb0e8', '#fff'][i % 5];
+    ctx.fillRect(cx, cy, 7, 4);
+  }
 }

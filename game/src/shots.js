@@ -161,7 +161,9 @@ export function applyShot(game, name, seed) {
     game.tool = 'panen';
     game.selectedSeed = 'cabai';
     game.floaters.push({ label: '+34 🪙', x: 560, y: 150, life: 60, max: 60, size: 22, color: '#ffd23e' });
-    game.floaters.push({ label: 'PANEN!', x: 860, y: 210, life: 60, max: 60, size: 20, color: '#fff' });
+    // Between two plots' crops, clear of every SIAP PANEN pill: v1 put it
+    // on top of a label and read "SIAP PANENPANEN!".
+    game.floaters.push({ label: 'PANEN!', x: 749, y: 148, life: 60, max: 60, size: 20, color: '#fff' });
     game.floaters.push({ label: '+48 🪙', x: 980, y: 320, life: 60, max: 60, size: 22, color: '#ffd23e' });
     return;
   }
